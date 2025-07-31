@@ -4,7 +4,7 @@ import {
   messages,
   codeExecutions,
   type User,
-  type UpsertUser,
+  type InsertUser,
   type Conversation,
   type InsertConversation,
   type Message,
@@ -16,16 +16,17 @@ import { db } from "./db";
 import { eq, desc, and } from "drizzle-orm";
 
 export interface IStorage {
-  // User operations (mandatory for Replit Auth)
-  getUser(id: string): Promise<User | undefined>;
-  upsertUser(user: UpsertUser): Promise<User>;
+  // User operations
+  getUser(id: number): Promise<User | undefined>;
+  getUserByEmail(email: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
   
   // Conversation operations
   createConversation(conversation: InsertConversation): Promise<Conversation>;
-  getUserConversations(userId: string): Promise<Conversation[]>;
-  getConversation(id: number, userId: string): Promise<Conversation | undefined>;
-  updateConversationTitle(id: number, userId: string, title: string): Promise<void>;
-  deleteConversation(id: number, userId: string): Promise<void>;
+  getUserConversations(userId: number): Promise<Conversation[]>;
+  getConversation(id: number, userId: number): Promise<Conversation | undefined>;
+  updateConversationTitle(id: number, userId: number, title: string): Promise<void>;
+  deleteConversation(id: number, userId: number): Promise<void>;
   
   // Message operations
   addMessage(message: InsertMessage): Promise<Message>;
@@ -38,22 +39,20 @@ export interface IStorage {
 
 export class DatabaseStorage implements IStorage {
   // User operations
-  async getUser(id: string): Promise<User | undefined> {
+  async getUser(id: number): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
     return user;
   }
 
-  async upsertUser(userData: UpsertUser): Promise<User> {
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(userData: InsertUser): Promise<User> {
     const [user] = await db
       .insert(users)
       .values(userData)
-      .onConflictDoUpdate({
-        target: users.id,
-        set: {
-          ...userData,
-          updatedAt: new Date(),
-        },
-      })
       .returning();
     return user;
   }
@@ -67,7 +66,7 @@ export class DatabaseStorage implements IStorage {
     return conv;
   }
 
-  async getUserConversations(userId: string): Promise<Conversation[]> {
+  async getUserConversations(userId: number): Promise<Conversation[]> {
     return await db
       .select()
       .from(conversations)
@@ -75,7 +74,7 @@ export class DatabaseStorage implements IStorage {
       .orderBy(desc(conversations.updatedAt));
   }
 
-  async getConversation(id: number, userId: string): Promise<Conversation | undefined> {
+  async getConversation(id: number, userId: number): Promise<Conversation | undefined> {
     const [conversation] = await db
       .select()
       .from(conversations)
@@ -83,14 +82,14 @@ export class DatabaseStorage implements IStorage {
     return conversation;
   }
 
-  async updateConversationTitle(id: number, userId: string, title: string): Promise<void> {
+  async updateConversationTitle(id: number, userId: number, title: string): Promise<void> {
     await db
       .update(conversations)
       .set({ title, updatedAt: new Date() })
       .where(and(eq(conversations.id, id), eq(conversations.userId, userId)));
   }
 
-  async deleteConversation(id: number, userId: string): Promise<void> {
+  async deleteConversation(id: number, userId: number): Promise<void> {
     await db
       .delete(conversations)
       .where(and(eq(conversations.id, id), eq(conversations.userId, userId)));
